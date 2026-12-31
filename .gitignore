@@ -1,0 +1,7 @@
+inbox_local/
+raw/
+data/raw_auto/
+*.tmp
+__pycache__/
+.venv/
+.env
