@@ -6,11 +6,15 @@ on:
       sleep_sec:
         description: "Sleep seconds between requests"
         required: false
-        default: "1.2"
+        default: "1.5"
       limit_stores:
         description: "0 for all stores, or N for quick test"
         required: false
         default: "5"
+      resolve_missing_urls:
+        description: "true to auto-fill empty tabelog/hotpepper/gurunavi/official URLs"
+        required: false
+        default: "true"
 
 permissions:
   contents: write
@@ -25,6 +29,14 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Resolve missing URLs into seeds/stores.csv
+        if: inputs.resolve_missing_urls == 'true'
+        run: |
+          python scripts/resolve_urls.py \
+            --seeds seeds/stores.csv \
+            --sleep "${{ inputs.sleep_sec }}" \
+            --limit-stores "${{ inputs.limit_stores }}"
+
       - name: Run auto discovery
         run: |
           python scripts/auto_discover_menus.py \
@@ -37,9 +49,17 @@ jobs:
       - name: Summarize fetch results
         run: |
           python - <<'EOF'
-          import json
+          import csv, json
           from collections import Counter, defaultdict
           from pathlib import Path
+
+          seeds_path = Path("seeds/stores.csv")
+          seed_rows = list(csv.DictReader(seeds_path.open(encoding="utf-8", newline="")))
+          url_cov = Counter()
+          for r in seed_rows:
+              for col in ("official_url", "tabelog_url", "hotpepper_url", "gurunavi_url"):
+                  if (r.get(col) or "").strip():
+                      url_cov[col] += 1
 
           log_path = Path("data/reports/fetch_log.jsonl")
           rows = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -53,7 +73,18 @@ jobs:
               if r["status"] == "ok":
                   store_ok[r["store_id"]] += 1
 
-          lines = ["# Auto Discovery Summary", "", "| Source | OK | Blocked | Failed |", "|---|---:|---:|---:|"]
+          lines = [
+              "# Auto Discovery Summary",
+              "",
+              "## Seed URL Coverage",
+              f"- official_url: {url_cov['official_url']}/{len(seed_rows)}",
+              f"- tabelog_url: {url_cov['tabelog_url']}/{len(seed_rows)}",
+              f"- hotpepper_url: {url_cov['hotpepper_url']}/{len(seed_rows)}",
+              f"- gurunavi_url: {url_cov['gurunavi_url']}/{len(seed_rows)}",
+              "",
+              "| Source | OK | Blocked | Failed |",
+              "|---|---:|---:|---:|",
+          ]
           for src, c in sorted(by_src.items()):
               lines.append(f"| {src} | {c['ok']} | {c['blocked']} | {c['failed']} |")
 
@@ -72,12 +103,12 @@ jobs:
           name: discovery-reports
           path: data/reports/*
 
-      - name: Commit reports
+      - name: Commit updated seeds & reports
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/reports/fetch_log.jsonl data/reports/fetch_summary.md
+          git add seeds/stores.csv data/reports/fetch_log.jsonl data/reports/fetch_summary.md
           if ! git diff --cached --quiet; then
-            git commit -m "chore: auto-discover summary"
+            git commit -m "chore: resolve URLs and auto-discover menus"
             git push
           fi
