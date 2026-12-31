@@ -1,10 +1,10 @@
 # Auto Discovery Summary
 
 ## Seed URL Coverage
-- official_url: 1/1
-- tabelog_url: 0/1
-- hotpepper_url: 0/1
-- gurunavi_url: 0/1
+- official_url: 1/78
+- tabelog_url: 1/78
+- hotpepper_url: 0/78
+- gurunavi_url: 0/78
 
 | Source | OK | Blocked | Failed |
 |---|---:|---:|---:|
