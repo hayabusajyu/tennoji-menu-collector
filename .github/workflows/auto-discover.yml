@@ -10,11 +10,11 @@ on:
       limit_stores:
         description: "0 for all stores, or N for quick test"
         required: false
-        default: "5"
+        default: "0"
       resolve_missing_urls:
         description: "true to auto-fill empty tabelog/hotpepper/gurunavi/official URLs"
         required: false
-        default: "true"
+        default: "false"
 
 permissions:
   contents: write
@@ -39,6 +39,7 @@ jobs:
 
       - name: Run auto discovery
         run: |
+          rm -f data/reports/fetch_log.jsonl
           python scripts/auto_discover_menus.py \
             --seeds seeds/stores.csv \
             --out-dir data/raw_auto \
