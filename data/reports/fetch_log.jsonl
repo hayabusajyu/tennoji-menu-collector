@@ -1,1 +1,2 @@
 {"fetched_at": "2026-12-31T01:12:39.632871+00:00", "store_id": "1", "store_name": "サンプル居酒屋A", "source": "official", "url": "https://example.com", "http_status": 200, "status": "blocked", "error": "", "text_chars": 171, "saved_path": ""}
+{"fetched_at": "2026-12-31T01:22:23.992319+00:00", "store_id": "1", "store_name": "サンプル居酒屋A", "source": "official", "url": "https://example.com", "http_status": 200, "status": "blocked", "error": "", "text_chars": 171, "saved_path": ""}
