@@ -1,0 +1,83 @@
+name: Auto Discover All Stores
+
+on:
+  workflow_dispatch:
+    inputs:
+      sleep_sec:
+        description: "Sleep seconds between requests"
+        required: false
+        default: "1.2"
+      limit_stores:
+        description: "0 for all stores, or N for quick test"
+        required: false
+        default: "5"
+
+permissions:
+  contents: write
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run auto discovery
+        run: |
+          python scripts/auto_discover_menus.py \
+            --seeds seeds/stores.csv \
+            --out-dir data/raw_auto \
+            --log data/reports/fetch_log.jsonl \
+            --sleep "${{ inputs.sleep_sec }}" \
+            --limit-stores "${{ inputs.limit_stores }}"
+
+      - name: Summarize fetch results
+        run: |
+          python - <<'EOF'
+          import json
+          from collections import Counter, defaultdict
+          from pathlib import Path
+
+          log_path = Path("data/reports/fetch_log.jsonl")
+          rows = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+          by_src = defaultdict(Counter)
+          store_ok = defaultdict(int)
+          store_names = {}
+
+          for r in rows:
+              by_src[r["source"]][r["status"]] += 1
+              store_names[r["store_id"]] = r["store_name"]
+              if r["status"] == "ok":
+                  store_ok[r["store_id"]] += 1
+
+          lines = ["# Auto Discovery Summary", "", "| Source | OK | Blocked | Failed |", "|---|---:|---:|---:|"]
+          for src, c in sorted(by_src.items()):
+              lines.append(f"| {src} | {c['ok']} | {c['blocked']} | {c['failed']} |")
+
+          zero_stores = [f"{sid}: {name}" for sid, name in sorted(store_names.items()) if store_ok[sid] == 0]
+          lines.append(f"\n## Stores with 0 OK sources ({len(zero_stores)})")
+          lines.extend(f"- {s}" for s in zero_stores[:100])
+
+          out = Path("data/reports/fetch_summary.md")
+          out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print(out.read_text(encoding="utf-8"))
+          EOF
+
+      - name: Upload reports artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: discovery-reports
+          path: data/reports/*
+
+      - name: Commit reports
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/reports/fetch_log.jsonl data/reports/fetch_summary.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: auto-discover summary"
+            git push
+          fi
